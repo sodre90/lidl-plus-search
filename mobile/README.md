@@ -104,7 +104,7 @@ Then add four repository secrets (Settings → Secrets and variables → Actions
 The release job fails fast if they are missing, and verifies the finished APK is
 not debug-signed, so a misconfigured run cannot publish an unupgradeable build.
 
-`versionCode` is derived from the tag (`v1.2.3` → `10203`), so tags must only
+`versionCode` is derived from the tag (`v1.2.3` → `1002003`), so tags must only
 ever increase — Android refuses to install a lower `versionCode` over a higher
 one.
 
