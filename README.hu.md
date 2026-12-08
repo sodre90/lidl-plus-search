@@ -111,15 +111,31 @@ A keresés **ékezet- és kisbetű-érzéketlen** (pl. `kenyer` megtalálja a `K
 ## Webes felület
 
 A `lidlsearch web` magából a binárisból szolgál ki egy kis egyoldalas alkalmazást
-(semmit nem tölt le az internetről), és megnyitja a böngészőben. Betöltéskor egy
-**havi költés** grafikont és a legutóbbi blokkjaidat mutatja; a keresőmezőbe
-gépelve élő, ékezet-érzéketlen
-találatokat kapsz dátum/ár szűrőkkel, interaktív grafikonokkal (egységár az idő
-függvényében és havi költés, egérráhúzásra megjelenő értékekkel) és összegzéssel
-arról, mennyit költöttél. Bármelyik sorra kattintva megnézheted a teljes blokkot. A
-fejlécben lévő **Sync** gomb letölti az új blokkokat (ugyanaz az inkrementális
-szinkron, mint a CLI-ben) élő folyamatjelzéssel, majd frissíti a nézetet. A
-szerver leállításához nyomj Ctrl+C-t a terminálban.
+(semmit nem tölt le az internetről), és megnyitja a böngészőben. A szerver
+leállításához nyomj Ctrl+C-t a terminálban.
+
+- **Áttekintés** (amíg nem keresel): az e havi költés a múlt hónap azonos
+  napjaihoz mérve, az utolsó 12 teljes hónap havi átlaga, havi költés grafikon
+  (egy oszlopra kattintva az adott hónap blokkjai listázódnak), valamint a
+  blokkjaid hónapokra bontva, üzletnévvel és havi összeggel.
+- A **keresés** élő és ékezet-érzéketlen. A keresőmező alatt gyors időszakok
+  vannak (30 nap, 3 hónap, idén, tavaly); a **Szűrők** pontos dátumokat és
+  ártartományt ad hozzá. A találatok két nézetben jelennek meg: a **Termékek**
+  termékenként csoportosítja a vásárlásokat (hányszor, utolsó ár, árváltozás,
+  összes költés), a **Vásárlások** tételenként listáz. Az összegző kártyák és a
+  havi költés grafikon minden találatra vonatkoznak, nem csak a látható sorokra.
+  A `/` billentyű a keresőmezőbe ugrik.
+- **Termék panel**: egy termékre kattintva az egységár alakulása, min./átlag/max.
+  és az összes vásárlás látható.
+- **Blokk panel**: egy blokkra vagy vásárlásra kattintva a ténylegesen fizetett
+  összeg (kedvezmények után), a tételek, és az **Eredeti** nyomtatott blokk, ami
+  szövegként másolható vagy kinyomtatható / PDF-be menthető.
+- A fejlécben lévő **Szinkronizálás** gomb letölti az új blokkokat (ugyanaz az
+  inkrementális szinkron, mint a CLI-ben) élő folyamatjelzéssel, majd frissíti a
+  nézetet.
+- A felület **magyar vagy angol**: a böngésző nyelvét követi, vagy a fejlécben
+  választható. A keresés, a szűrők és a nézet az URL-ben maradnak, így egy keresés
+  könyvjelzőzhető és újratölthető.
 
 A felület egy React + TypeScript alkalmazás (Vite-tal fordítva), aminek a fordított
 kimenete az `internal/web/assets` alatt van verziókezelve és `go:embed`-del

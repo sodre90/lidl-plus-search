@@ -109,14 +109,30 @@ Search is **accent- and case-insensitive** (e.g. `kenyer` matches `Kenyér`).
 ## Web UI
 
 `lidlsearch web` serves a small single-page app from the binary itself (nothing
-is fetched from the internet) and opens it in your browser. On load it shows a
-**spending-by-month** chart and your recent receipts; type in the search box for
-live, accent-insensitive results
-with date/price filters, interactive charts (unit price over time and spend per
-month, with hover tooltips), and a summary of how much you spent. Click any row
-to see the full receipt. The **Sync** button in the header
-downloads new receipts (the same incremental sync as the CLI) with live progress,
-then refreshes the view. Press Ctrl+C in the terminal to stop the server.
+is fetched from the internet) and opens it in your browser. Press Ctrl+C in the
+terminal to stop the server.
+
+- **Overview** (shown until you search): this month's spend next to the same days
+  of last month, your monthly average over the last 12 full months, a
+  spending-by-month chart (click a bar to list that month's receipts) and your
+  receipts grouped by month with store names and monthly totals.
+- **Search** is live and accent-insensitive. Quick ranges (30 days, 3 months,
+  this year, last year) sit under the search box; **Filters** adds exact dates
+  and a price range. Results come in two views: **Products** groups every
+  matching purchase by product (times bought, last price, price trend, total
+  spent) and **Purchases** lists each line item. Summary cards and a spend-per-month
+  chart cover every match, not just the rows shown. Press `/` to jump to the
+  search box.
+- **Product drawer**: click a product for its unit price over time, min/avg/max
+  and every purchase.
+- **Receipt drawer**: click a receipt or purchase for the paid total (after
+  discounts), its line items, and the **Original** printed receipt, which you can
+  copy as text or print / save as PDF.
+- **Sync** in the header downloads new receipts (the same incremental sync as
+  the CLI) with live progress, then refreshes the view.
+- The UI is in **English or Hungarian**: it follows the browser language, or pick
+  one in the header. Search, filters and view are kept in the URL, so a search
+  can be bookmarked or reloaded.
 
 The UI is a React + TypeScript app (built with Vite) whose compiled output is
 committed under `internal/web/assets` and embedded via `go:embed`, so plain

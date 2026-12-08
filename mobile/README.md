@@ -18,10 +18,18 @@ backend and stores everything in local SQLite, mirroring the logic of the
 ## Features
 
 - **Sign in** with Lidl Plus (OAuth2 PKCE) via an in-app browser, with live sync.
-- **Dashboard** — total/monthly spend, receipt & item counts, monthly bar chart.
-- **Search** items accent-insensitively, with date and price filters.
-- **Receipts** list + detail (line items, totals).
+- **Overview** — this month vs. the same days last month, monthly average over
+  the last 12 full months, a monthly bar chart that opens that month's receipts,
+  most-bought products and recent receipts.
+- **Search** items accent-insensitively, with quick date ranges, a filter sheet
+  (date pickers, price range), recent searches, and two views: products grouped
+  with times bought / last price / trend, or individual purchases.
+- **Receipts** grouped by month with store names and monthly totals; the detail
+  shows the paid total (after discounts), the line items, and the **original**
+  printed receipt, which can be shared as text or printed / saved as PDF.
 - **Price history** per product (unit price over time + every purchase).
+- **English and Hungarian** UI — follows the device language, or pick one in
+  Settings.
 - **Offline-first** — everything is read from local SQLite; only sync needs network.
 
 ## How it works
@@ -60,6 +68,10 @@ npx expo run:ios       # or: npx expo run:android   (local native build)
 # or a cloud dev build:
 npx eas build --profile development
 ```
+
+The date pickers, printing and haptics are native modules
+(`@react-native-community/datetimepicker`, `expo-print`, `expo-haptics`), so a
+dev build made before they were added has to be rebuilt.
 
 ## Releases
 
@@ -130,6 +142,20 @@ xcrun simctl create "Lidl Test" com.apple.CoreSimulator.SimDeviceType.iPhone-16-
   com.apple.CoreSimulator.SimRuntime.iOS-18-6
 npx expo run:ios --device "Lidl Test" --configuration Release
 ```
+
+**Xcode 27 (December 2026).** Building with Xcode 27.2 / the iOS 27 SDK needs
+two workarounds, both local to the generated `ios/` folder:
+
+- `npx expo run:ios` fails because Xcode 27.2 no longer ships `Simulator.app`.
+  Build with `xcodebuild -workspace ios/LidlReceipts.xcworkspace -scheme
+  LidlReceipts -sdk iphonesimulator -derivedDataPath ios/build`, then
+  `xcrun simctl install` the `.app` and start Metro with `npx expo start`.
+- The `fmt` pod (11.0.2) does not compile with Xcode 27's clang (`consteval`
+  errors). Setting `FMT_USE_CONSTEVAL` to `0` in
+  `ios/Pods/fmt/include/fmt/base.h` gets past it; `pod install` undoes it.
+
+`expo-localization` is not used because it does not compile against the iOS 27
+SDK; the UI language comes from `Intl` instead.
 
 Simulator-only though: never run on a real device, and nothing iOS ships.
 `eas.json` carries `development`/`preview`/`production` profiles for
