@@ -1,4 +1,6 @@
-// Dashboard: sync control, headline stats, monthly spend chart, recent receipts.
+// Overview: sync status, this month against the same days of last month, the
+// monthly average, spending by month (tap through to a month's receipts), the
+// most bought products and the latest receipts.
 
 import { useMemo } from "react";
 import { View } from "react-native";
@@ -9,94 +11,128 @@ import { Card } from "../../src/ui/Card";
 import { SummaryCard } from "../../src/ui/SummaryCard";
 import { BarChart } from "../../src/ui/BarChart";
 import { SyncBar } from "../../src/ui/SyncBar";
-import { ReceiptListRow } from "../../src/ui/rows";
-import { Loading, EmptyState } from "../../src/ui/States";
-import { spacing } from "../../src/ui/theme";
-import { currentMonthKey, fillMonthGaps, formatMoney, formatMonth, shortMonth } from "../../src/format";
-import { useMonthly, useReceipts, useStats } from "../../src/hooks/queries";
+import { ProductRow, ReceiptListRow } from "../../src/ui/rows";
+import { EmptyState } from "../../src/ui/States";
+import { SkeletonRows } from "../../src/ui/Skeleton";
+import { spacing, useTheme } from "../../src/ui/theme";
+import { fillMonthGaps, formatChange, formatMoney, formatMonth, shortMonth } from "../../src/format";
+import { monthToDate, monthlyAverage, rangeFor, sameDaysLastMonth } from "../../src/dates";
+import { useI18n } from "../../src/i18n/I18nContext";
+import { useMonthly, useReceipts, useSpend, useStats, useTopProducts } from "../../src/hooks/queries";
+
+const TOP_PRODUCTS = 5;
 
 export default function DashboardScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
+  const { t, lang } = useI18n();
   const stats = useStats();
   const monthly = useMonthly();
-  const recent = useReceipts(5);
+  const recent = useReceipts({ limit: 5 });
+  const thisMonth = useSpend(monthToDate());
+  const lastMonth = useSpend(sameDaysLastMonth());
+  const top = useTopProducts(rangeFor("months3").from ?? "", TOP_PRODUCTS);
 
   const months = monthly.data?.months ?? [];
   const currency = monthly.data?.currency ?? "";
 
-  const totalSpent = useMemo(() => months.reduce((s, m) => s + m.total, 0), [months]);
-  const thisMonth = useMemo(() => {
-    const key = currentMonthKey();
-    return months.find((m) => m.month === key)?.total ?? 0;
-  }, [months]);
-
+  const filledMonths = useMemo(() => fillMonthGaps(months, (month) => ({ month, total: 0, count: 0 })), [months]);
   const barData = useMemo(
     () =>
-      fillMonthGaps(months, (month) => ({ month, total: 0, count: 0 })).map((m) => ({
-        label: shortMonth(m.month),
+      filledMonths.map((m) => ({
+        label: shortMonth(m.month, lang),
         value: m.total,
-        caption: formatMonth(m.month),
+        caption: `${formatMonth(m.month, lang)} · ${t.common.receipts(m.count)}`,
       })),
-    [months],
+    [filledMonths, lang, t],
   );
+  const average = useMemo(() => monthlyAverage(months), [months]);
 
   const reloadAll = () => {
     stats.reload();
     monthly.reload();
     recent.reload();
+    thisMonth.reload();
+    lastMonth.reload();
+    top.reload();
   };
 
+  const openReceipt = (id: string) => router.push({ pathname: "/receipt/[id]", params: { id } });
   const empty = (stats.data?.receipts ?? 0) === 0 && !stats.loading;
+  const mtd = thisMonth.data?.total ?? 0;
+  const before = lastMonth.data?.total ?? 0;
+  const change = formatChange(mtd, before);
 
   return (
-    <Screen scroll refreshing={stats.loading} onRefresh={reloadAll}>
-      <Txt variant="title">Dashboard</Txt>
+    <Screen scroll refreshing={false} onRefresh={reloadAll}>
+      <Txt variant="title">{t.dashboard.title}</Txt>
 
-      <SyncBar />
+      <SyncBar compact />
 
       {empty ? (
         <Card>
-          <EmptyState
-            icon="cloud-download-outline"
-            title="No receipts yet"
-            subtitle="Tap “Sync now” to download your Lidl Plus receipts."
-          />
+          <EmptyState icon="cloud-download-outline" title={t.dashboard.emptyTitle} subtitle={t.dashboard.emptySubtitle} />
         </Card>
       ) : (
         <>
           <View style={{ flexDirection: "row", gap: spacing.md }}>
-            <SummaryCard icon="cash-outline" value={formatMoney(totalSpent, currency)} label="Total spent" />
-            <SummaryCard icon="calendar-outline" value={formatMoney(thisMonth, currency)} label="This month" />
-          </View>
-          <View style={{ flexDirection: "row", gap: spacing.md }}>
-            <SummaryCard icon="receipt-outline" value={String(stats.data?.receipts ?? 0)} label="Receipts" />
-            <SummaryCard icon="pricetags-outline" value={String(stats.data?.items ?? 0)} label="Items" />
+            <SummaryCard
+              icon="calendar-outline"
+              label={t.dashboard.thisMonth}
+              value={formatMoney(mtd, currency)}
+              badge={change ?? undefined}
+              badgeColor={mtd > before ? colors.danger : colors.success}
+              detail={t.dashboard.sameDaysLastMonth(formatMoney(before, currency))}
+            />
+            <SummaryCard
+              icon="stats-chart-outline"
+              label={t.dashboard.monthlyAverage}
+              value={average ? formatMoney(Math.round(average.average), currency) : "–"}
+              detail={average ? t.dashboard.lastMonths(average.months) : undefined}
+            />
           </View>
 
           {barData.length > 0 ? (
             <Card style={{ gap: spacing.xs }}>
-              <Txt variant="muted">Monthly spend</Txt>
-              <BarChart data={barData} currency={currency} />
+              <Txt variant="muted">{t.dashboard.monthlySpend}</Txt>
+              <BarChart
+                data={barData}
+                currency={currency}
+                openLabel={t.receipts.title}
+                onOpen={(i) => router.navigate({ pathname: "/receipts", params: { month: filledMonths[i].month } })}
+              />
             </Card>
+          ) : null}
+
+          {(top.data ?? []).length > 0 ? (
+            <View style={{ gap: spacing.sm }}>
+              <Txt variant="heading">{t.dashboard.topProducts}</Txt>
+              {(top.data ?? []).map((p) => (
+                <ProductRow
+                  key={p.name}
+                  product={p}
+                  onPress={() => router.push({ pathname: "/item/[name]", params: { name: p.name } })}
+                />
+              ))}
+            </View>
           ) : null}
 
           <View style={{ gap: spacing.sm }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Txt variant="heading">Recent receipts</Txt>
-              <Txt variant="muted" onPress={() => router.push("/receipts")}>
-                See all
+              <Txt variant="heading">{t.dashboard.recentReceipts}</Txt>
+              <Txt
+                style={{ fontWeight: "600" }}
+                color={colors.primary}
+                onPress={() => router.navigate("/receipts")}
+                accessibilityRole="link"
+              >
+                {t.common.seeAll}
               </Txt>
             </View>
             {recent.loading && !recent.data ? (
-              <Loading />
+              <SkeletonRows count={3} />
             ) : (
-              (recent.data ?? []).map((r) => (
-                <ReceiptListRow
-                  key={r.id}
-                  receipt={r}
-                  onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: r.id } })}
-                />
-              ))
+              (recent.data ?? []).map((r) => <ReceiptListRow key={r.id} receipt={r} onPress={() => openReceipt(r.id)} />)
             )}
           </View>
         </>

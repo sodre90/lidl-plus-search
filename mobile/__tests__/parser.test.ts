@@ -1,7 +1,7 @@
 // Parity tests for the ported receipt parser and helpers. The fixture mirrors
 // internal/store/store_test.go so the app extracts the same data as the Go tool.
 
-import { parseHTMLReceipt } from "../src/lidl/htmlReceipt";
+import { parseHTMLReceipt, printedText, receiptCurrency } from "../src/lidl/htmlReceipt";
 import { normalize, parseAmount } from "../src/lidl/normalize";
 
 // KENYÉR appears as a single description line; TEJ appears as a "qty * unit
@@ -38,6 +38,23 @@ describe("parseHTMLReceipt", () => {
   });
 });
 
+describe("receiptCurrency", () => {
+  it.each([
+    ["currency attribute", '<span id="purchase_list_line_1" class="currency" data-currency="Ft">   Ft</span>'],
+    ["quantity line with &nbsp;", '<span class="article">    3,000 db  *      3&nbsp;299,00 Ft /db </span>'],
+    [
+      "summary line",
+      '<span class="purchase_summary"><span id="purchase_summary_1">R&Eacute;SZ&Ouml;SSZEG:      13&nbsp;989 Ft </span>',
+    ],
+  ])("finds the currency in a %s", (_, doc) => {
+    expect(receiptCurrency(doc)).toBe("Ft");
+  });
+
+  it("ignores a summary line without a currency", () => {
+    expect(receiptCurrency('<span id="purchase_summary_1">RÉSZÖSSZEG:  13 989 </span>')).toBe("");
+  });
+});
+
 describe("parseAmount", () => {
   const cases: [string, number][] = [
     ["", 0],
@@ -57,5 +74,27 @@ describe("normalize", () => {
   it("is accent- and case-insensitive", () => {
     expect(normalize("KENYÉR")).toBe("kenyer");
     expect(normalize("  Tej 2,8%  ")).toBe("tej 2,8%");
+  });
+});
+
+// Mirrors TestReceiptUsesPaidTotalAndStore in internal/store/store_test.go.
+const discountHTML = `<html><body><pre>
+<span class="header"><span id="header_line_1">  LIDL MAGYARORSZ&Aacute;G BT.  </span>
+</span><span class="purchase_list"><span id="purchase_list_line_1" class="article" data-art-id="0003" data-unit-price="1100,00" data-tax-type="C" data-art-description="COTTAGE CH.20%(9)">COTTAGE CH.20%(9)          1&nbsp;100  C00</span>
+<span id="purchase_list_line_2" class="discount">LIDL PLUS KEDVEZM&Eacute;NY           -100 eC00</span>
+</span><span class="purchase_summary"><span id="purchase_summary_1">&brvbar;  &Ouml;SSZESEN:   1&nbsp;000 Ft  &brvbar;</span>
+</span>
+</pre></body></html>`;
+
+describe("printedText", () => {
+  it("renders the receipt as plain text, decoding Latin-1 entities like Go", () => {
+    expect(printedText(discountHTML)).toBe(
+      "  LIDL MAGYARORSZÁG BT.\nCOTTAGE CH.20%(9)          1 100  C00\n" +
+        "LIDL PLUS KEDVEZMÉNY           -100 eC00\n¦  ÖSSZESEN:   1 000 Ft  ¦",
+    );
+  });
+
+  it("decodes in one pass, so an escaped entity stays escaped", () => {
+    expect(printedText("<pre>&amp;lt; &ndash; &#337;&#x171; &bogus;</pre>")).toBe("&lt; – őű &bogus;");
   });
 });

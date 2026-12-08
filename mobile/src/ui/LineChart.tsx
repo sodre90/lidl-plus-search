@@ -1,5 +1,6 @@
-// An SVG line chart for a single series (used for item price history). Measures
-// its own width via onLayout so it fits whatever container it is placed in.
+// An SVG line chart for a single series (used for item price history), with the
+// first and last points' labels (dates) under the axis. Measures its own width
+// via onLayout so it fits whatever container it is placed in.
 
 import { useState } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
@@ -10,6 +11,7 @@ import { formatMoney } from "../format";
 
 export interface LinePoint {
   value: number;
+  label?: string;
 }
 
 export function LineChart({
@@ -27,12 +29,12 @@ export function LineChart({
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
 
   if (data.length === 0) {
-    return <Txt variant="muted">No price data yet.</Txt>;
+    return null;
   }
 
   const padX = 10;
   const padTop = 14;
-  const padBottom = 14;
+  const padBottom = 30;
   const ys = data.map((d) => d.value);
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
@@ -65,8 +67,18 @@ export function LineChart({
             {formatMoney(maxY, currency)}
           </SvgText>
           {maxY !== minY ? (
-            <SvgText x={padX} y={height - 3} fontSize={10} fill={colors.subtext}>
+            <SvgText x={padX} y={height - padBottom + 13} fontSize={10} fill={colors.subtext}>
               {formatMoney(minY, currency)}
+            </SvgText>
+          ) : null}
+          {data[0].label ? (
+            <SvgText x={padX} y={height - 2} fontSize={10} fill={colors.subtext}>
+              {data[0].label}
+            </SvgText>
+          ) : null}
+          {n > 1 && data[n - 1].label ? (
+            <SvgText x={width - padX} y={height - 2} fontSize={10} fill={colors.subtext} textAnchor="end">
+              {data[n - 1].label}
             </SvgText>
           ) : null}
         </Svg>

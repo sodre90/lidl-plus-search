@@ -5,6 +5,7 @@
 export interface Item {
   receiptId: string;
   date: string;
+  store: string;
   name: string;
   quantity: number;
   unitPrice: number;
@@ -16,6 +17,7 @@ export interface Item {
 export interface ReceiptRow {
   id: string;
   date: string;
+  store: string;
   totalAmount: number;
   currency: string;
   itemCount: number;
@@ -28,6 +30,49 @@ export interface ReceiptDetail {
   currency: string;
   items: Item[];
   total: number;
+}
+
+/**
+ * A receipt's header plus its text as Lidl printed it. totalAmount is what was
+ * paid, which is below the item sum when discounts applied.
+ */
+export interface ReceiptInfo {
+  id: string;
+  date: string;
+  store: string;
+  totalAmount: number;
+  currency: string;
+  printedText: string;
+}
+
+/** Every matching purchase of one product, aggregated. */
+export interface Product {
+  /** As printed on the most recent receipt. */
+  name: string;
+  purchases: number;
+  spent: number;
+  /** Unit price on the most recent purchase. */
+  lastPrice: number;
+  /** Unit price on the earliest purchase in range. */
+  firstPrice: number;
+  minPrice: number;
+  maxPrice: number;
+  lastDate: string;
+  currency: string;
+}
+
+/** Aggregates over every match of a search, regardless of the row limit. */
+export interface SearchSummary {
+  purchases: number;
+  products: number;
+  total: number;
+  currency: string;
+}
+
+/** Total paid across a set of receipts. */
+export interface Spend {
+  total: number;
+  receipts: number;
 }
 
 /** Database-wide counts. */
@@ -69,6 +114,7 @@ export interface PricePoint {
   quantity: number;
   currency: string;
   receiptId: string;
+  store: string;
 }
 
 // --- Lidl backend payload shapes ---

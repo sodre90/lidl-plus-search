@@ -13,6 +13,7 @@ export interface ThemeColors {
   accent: string;
   accentText: string;
   danger: string;
+  success: string;
   chart: string;
   chartTrack: string;
 }
@@ -29,6 +30,7 @@ const light: ThemeColors = {
   accent: "#ffe500",
   accentText: "#0b1f33",
   danger: "#e60a14",
+  success: "#0a7f3f",
   chart: "#0050aa",
   chartTrack: "#dfe6ef",
 };
@@ -44,6 +46,7 @@ const dark: ThemeColors = {
   accent: "#ffe500",
   accentText: "#0b1f33",
   danger: "#ff5a63",
+  success: "#4cc38a",
   chart: "#4a90d9",
   chartTrack: "#22324a",
 };

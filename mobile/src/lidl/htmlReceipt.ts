@@ -31,24 +31,90 @@ const dataAttrRe = /data-([a-z-]+)="([^"]*)"/g;
 const tagStripRe = /<[^>]+>/g;
 const taxCodeTailRe = /\s+[A-Za-z]\d{2}\s*$/;
 const trailingNumRe = new RegExp("([0-9][0-9.,\\u00A0]*)$");
-// Captures the currency token from a "... * 445,00 Ft /db" breakdown line.
-const currencyRe = new RegExp("\\*\\s+[0-9][0-9.,\\u00A0]*\\s+(\\S+)\\s*/");
+// Receipt layouts print the currency in different places; these are tried in
+// order (see receiptCurrency). Amounts in the raw HTML may spell the thousands
+// separator as "&nbsp;". Kept identical to currencyRes in Go.
+const currencyRes = [
+  // <span class="currency" data-currency="Ft">
+  /data-currency="([^"]+)"/,
+  // "3,000 db  *  3&nbsp;299,00 Ft /db"
+  /\*\s+[0-9](?:[0-9.,\u00A0]|&nbsp;)*\s+(\S+)\s*\//,
+  // <span id="purchase_summary_1">RÉSZÖSSZEG:  13&nbsp;989 Ft </span>
+  /purchase_summary_\d+"[^>]*>[^<]*?\d(?:[0-9.,\u00A0]|&nbsp;)*\s+([^\s\d<]+)\s*<\/span>/,
+];
+
+// ISO-8859-1 entity names for code points 160..255, in order. Receipts spell
+// Hungarian letters this way (&Aacute;, &Ouml;, ...) and use &brvbar; for frames.
+const LATIN1_ENTITIES = (
+  "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr " +
+  "deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest " +
+  "Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml " +
+  "ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig " +
+  "agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml " +
+  "eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml"
+).split(" ");
+
+const NAMED_ENTITIES: Record<string, string> = {
+  ...Object.fromEntries(LATIN1_ENTITIES.map((name, i) => [name, String.fromCharCode(160 + i)])),
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  ndash: "\u2013",
+  mdash: "\u2014",
+  lsquo: "\u2018",
+  rsquo: "\u2019",
+  ldquo: "\u201c",
+  rdquo: "\u201d",
+  bdquo: "\u201e",
+  hellip: "\u2026",
+  bull: "\u2022",
+  euro: "\u20ac",
+};
+
+const entityRe = /&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);/g;
 
 /**
- * Minimal HTML-entity decoder (covers what receipt markup uses). Note "&nbsp;"
- * decodes to U+00A0 (not a regular space), matching Go's html.UnescapeString, so
- * the number regexes above can tell thousands separators from padding.
+ * HTML-entity decoder matching Go's html.UnescapeString for what receipts use,
+ * in one pass so "&amp;lt;" stays "&lt;". "&nbsp;" decodes to U+00A0 (not a
+ * regular space) so the number regexes above can tell thousands separators
+ * from padding. Unknown names are left as they are.
  */
 function unescapeHTML(s: string): string {
-  return s
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_m, d) => String.fromCodePoint(parseInt(d, 10)))
-    .replace(/&nbsp;/g, NBSP)
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
+  return s.replace(entityRe, (whole, ref: string) => {
+    if (ref[0] !== "#") return NAMED_ENTITIES[ref] ?? whole;
+    const hex = ref[1] === "x" || ref[1] === "X";
+    const code = parseInt(ref.slice(hex ? 2 : 1), hex ? 16 : 10);
+    return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
+const preBlockRe = /<pre[^>]*>([\s\S]*)<\/pre>/i;
+
+/**
+ * A printed receipt's HTML as the plain monospace text it shows on paper, for
+ * display and sharing. Mirrors PrintedText in internal/store/htmlreceipt.go.
+ */
+export function printedText(doc: string): string {
+  const body = preBlockRe.exec(doc)?.[1] ?? doc;
+  return unescapeHTML(body.replace(tagStripRe, ""))
+    .split(NBSP)
+    .join(" ")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/, ""))
+    .join("\n")
+    .replace(/^\n+|\n+$/g, "");
+}
+
+/** The currency token printed on a receipt, or "". */
+export function receiptCurrency(doc: string): string {
+  for (const re of currencyRes) {
+    const m = re.exec(doc);
+    if (m) return unescapeHTML(m[1]).trim();
+  }
+  return "";
 }
 
 /**
@@ -56,9 +122,7 @@ function unescapeHTML(s: string): string {
  * receipt's HTML.
  */
 export function parseHTMLReceipt(doc: string): { items: HtmlItem[]; currency: string } {
-  let currency = "";
-  const cur = currencyRe.exec(doc);
-  if (cur) currency = unescapeHTML(cur[1]).trim();
+  const currency = receiptCurrency(doc);
 
   const items: HtmlItem[] = [];
   for (const sm of doc.matchAll(articleSpanRe)) {

@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../src/auth/AuthContext";
 import { SyncProvider } from "../src/sync/SyncContext";
 import { ErrorBoundary } from "../src/ui/ErrorBoundary";
+import { I18nProvider, useI18n } from "../src/i18n/I18nContext";
 import { useTheme } from "../src/ui/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -19,6 +20,7 @@ function RootNavigator() {
   const segments = useSegments();
   const router = useRouter();
   const { colors, dark } = useTheme();
+  const { t } = useI18n();
   // The icon font is embedded natively (see the expo-font plugin in
   // app.config.ts), so it is ready before the first render and nothing here has
   // to wait on it. Deliberately no runtime font loading: expo-font's loadAsync
@@ -49,13 +51,14 @@ function RootNavigator() {
           headerStyle: { backgroundColor: colors.card },
           headerTintColor: colors.text,
           headerShadowVisible: false,
+          headerBackButtonDisplayMode: "minimal",
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="receipt/[id]" options={{ title: "Receipt" }} />
-        <Stack.Screen name="item/[name]" options={{ title: "Price history" }} />
+        <Stack.Screen name="receipt/[id]" options={{ title: t.receipt.title }} />
+        <Stack.Screen name="item/[name]" options={{ title: t.item.title }} />
       </Stack>
     </>
   );
@@ -65,13 +68,15 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ErrorBoundary>
-          <AuthProvider>
-            <SyncProvider>
-              <RootNavigator />
-            </SyncProvider>
-          </AuthProvider>
-        </ErrorBoundary>
+        <I18nProvider>
+          <ErrorBoundary>
+            <AuthProvider>
+              <SyncProvider>
+                <RootNavigator />
+              </SyncProvider>
+            </AuthProvider>
+          </ErrorBoundary>
+        </I18nProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

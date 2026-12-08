@@ -14,6 +14,7 @@ import {
 } from "../lidl/sync";
 import { bumpData } from "../store-events";
 import { getLastSynced, setLastSynced } from "../settings";
+import { successFeedback } from "../haptics";
 
 export interface SyncController {
   running: boolean;
@@ -73,6 +74,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         await setLastSynced(now);
         setLastSyncedState(now);
         bumpData();
+        successFeedback();
       } catch (e) {
         if (!(e instanceof SyncAborted)) {
           setError(e instanceof Error ? e.message : String(e));

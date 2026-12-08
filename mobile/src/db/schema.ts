@@ -31,3 +31,11 @@ CREATE INDEX IF NOT EXISTS idx_items_receipt ON items(receipt_id);
 CREATE INDEX IF NOT EXISTS idx_items_norm    ON items(name_norm);
 CREATE INDEX IF NOT EXISTS idx_receipts_date ON receipts(date);
 `;
+
+// Fills the store column of receipts synced before it was extracted, from the
+// raw JSON stored with them. Kept identical to backfillStoreNames in Go.
+export const BACKFILL_STORE_NAMES = `
+UPDATE receipts SET store = json_extract(raw, '$.store.name')
+WHERE COALESCE(store, '') = '' AND json_valid(raw)
+  AND COALESCE(json_extract(raw, '$.store.name'), '') <> ''
+`;

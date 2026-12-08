@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Txt } from "./Text";
 import { radius, spacing, useTheme } from "./theme";
+import { useI18n } from "../i18n/I18nContext";
 
 export function Loading({ label }: { label?: string }) {
   const { colors } = useTheme();
@@ -17,6 +18,7 @@ export function Loading({ label }: { label?: string }) {
 
 export function ErrorView({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   return (
     <View style={{ alignItems: "center", padding: spacing.xl, gap: spacing.md }}>
       <Ionicons name="alert-circle-outline" size={36} color={colors.danger} />
@@ -33,7 +35,7 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry?: () 
             borderRadius: radius.pill,
           }}
         >
-          <Txt color={colors.primaryText}>Retry</Txt>
+          <Txt color={colors.primaryText}>{t.common.retry}</Txt>
         </Pressable>
       ) : null}
     </View>

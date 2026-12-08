@@ -15,9 +15,11 @@ import { Button } from "../src/ui/Button";
 import { radius, spacing, useTheme } from "../src/ui/theme";
 import { authorizeURL, exchangeCode, extractCode, isCallbackURL, newPKCE, randomState, type PKCE } from "../src/lidl/auth";
 import { useAuth } from "../src/auth/AuthContext";
+import { useI18n } from "../src/i18n/I18nContext";
 
 export default function LoginScreen() {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const { signIn, country, language } = useAuth();
 
@@ -92,13 +94,13 @@ export default function LoginScreen() {
           <View style={{ alignItems: "center", gap: spacing.xs }}>
             <Txt variant="title">Lidl Receipts</Txt>
             <Txt variant="muted" style={{ textAlign: "center" }}>
-              Sync, browse and search your Lidl Plus receipts — all on your device.
+              {t.login.tagline}
             </Txt>
           </View>
         </View>
 
         <Button
-          title="Sign in with Lidl Plus"
+          title={t.login.signIn}
           icon="log-in-outline"
           onPress={beginLogin}
           loading={busy}
@@ -111,8 +113,7 @@ export default function LoginScreen() {
         ) : null}
 
         <Txt variant="caption" style={{ textAlign: "center" }}>
-          Unofficial app. It talks directly to Lidl Plus using your own account and
-          stores everything locally. Nothing is sent anywhere else.
+          {t.login.disclaimer}
         </Txt>
       </View>
 
@@ -126,7 +127,7 @@ export default function LoginScreen() {
               padding: spacing.md,
             }}
           >
-            <Txt variant="heading">Sign in</Txt>
+            <Txt variant="heading">{t.login.signInTitle}</Txt>
             <Pressable onPress={() => setAuthUrl(null)} hitSlop={12}>
               <Ionicons name="close" size={26} color={colors.text} />
             </Pressable>

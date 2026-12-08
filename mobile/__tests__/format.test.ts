@@ -4,7 +4,9 @@
 import {
   currentMonthKey,
   fillMonthGaps,
+  formatChange,
   formatDate,
+  formatDayTime,
   formatMoney,
   formatMonth,
   shortMonth,
@@ -31,14 +33,34 @@ describe("formatMoney", () => {
 
 describe("formatDate / formatMonth", () => {
   it("renders an ISO timestamp and a month key", () => {
-    expect(formatDate("2026-05-01T14:23:00")).toBe("1 May 2026");
-    expect(formatMonth("2026-05")).toBe("May 2026");
-    expect(shortMonth("2026-05")).toBe("May");
+    expect(formatDate("2026-05-01T14:23:00", "en")).toBe("1 May 2026");
+    expect(formatMonth("2026-05", "en")).toBe("May 2026");
+    expect(shortMonth("2026-05", "en")).toBe("May");
+  });
+
+  it("uses Hungarian order and month names", () => {
+    expect(formatDate("2026-05-01T14:23:00", "hu")).toBe("2026. máj. 1.");
+    expect(formatMonth("2026-05", "hu")).toBe("2026. május");
+    expect(shortMonth("2026-09", "hu")).toBe("szep");
+  });
+
+  it("adds the weekday and time for receipt rows", () => {
+    expect(formatDayTime("2026-05-17T09:57:58", "en")).toBe("Sun 17 May · 09:57");
+    expect(formatDayTime("2026-05-17T09:57:58", "hu")).toBe("máj. 17., V · 09:57");
   });
 
   it("falls back to the raw string when unparseable", () => {
-    expect(formatDate("nope")).toBe("nope");
-    expect(formatMonth("")).toBe("");
+    expect(formatDate("nope", "en")).toBe("nope");
+    expect(formatMonth("", "hu")).toBe("");
+  });
+});
+
+describe("formatChange", () => {
+  it("signs the rounded percentage and needs a baseline", () => {
+    expect(formatChange(112, 100)).toBe("+12%");
+    expect(formatChange(92, 100)).toBe("−8%");
+    expect(formatChange(100, 100)).toBe("±0%");
+    expect(formatChange(50, 0)).toBeNull();
   });
 });
 

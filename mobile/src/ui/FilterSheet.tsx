@@ -1,11 +1,13 @@
-// A bottom-sheet-style modal for search filters: date range + price range.
-// Uses plain text inputs to avoid extra date/number picker dependencies.
+// A bottom-sheet-style modal for search filters: a date range with native date
+// pickers, and an item price range.
 
 import { useEffect, useState } from "react";
-import { Modal, Pressable, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Txt } from "./Text";
 import { Button } from "./Button";
+import { DateField } from "./DateField";
 import { radius, spacing, useTheme } from "./theme";
+import { useI18n } from "../i18n/I18nContext";
 
 export interface Filters {
   from?: string;
@@ -36,20 +38,22 @@ export function FilterSheet({
   onClose: () => void;
 }) {
   const { colors } = useTheme();
-  const [from, setFrom] = useState(initial.from ?? "");
-  const [to, setTo] = useState(initial.to ?? "");
+  const { t } = useI18n();
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
   const [min, setMin] = useState(initial.min != null ? String(initial.min) : "");
   const [max, setMax] = useState(initial.max != null ? String(initial.max) : "");
 
   useEffect(() => {
     if (!visible) return;
-    setFrom(initial.from ?? "");
-    setTo(initial.to ?? "");
+    setFrom(initial.from);
+    setTo(initial.to);
     setMin(initial.min != null ? String(initial.min) : "");
     setMax(initial.max != null ? String(initial.max) : "");
   }, [visible, initial.from, initial.to, initial.min, initial.max]);
 
   const field = {
+    flex: 1,
     backgroundColor: colors.bg,
     borderColor: colors.border,
     borderWidth: 1,
@@ -61,88 +65,71 @@ export function FilterSheet({
   } as const;
 
   const apply = () => {
-    onApply({
-      from: from.trim() || undefined,
-      to: to.trim() || undefined,
-      min: positiveNumber(min),
-      max: positiveNumber(max),
-    });
+    const [start, end] = from && to && from > to ? [to, from] : [from, to];
+    onApply({ from: start, to: end, min: positiveNumber(min), max: positiveNumber(max) });
     onClose();
   };
 
   const clear = () => {
-    setFrom("");
-    setTo("");
-    setMin("");
-    setMax("");
     onApply({});
     onClose();
   };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)" }} onPress={onClose} />
-      <View
-        style={{
-          backgroundColor: colors.card,
-          borderTopLeftRadius: radius.lg,
-          borderTopRightRadius: radius.lg,
-          padding: spacing.lg,
-          paddingBottom: spacing.xxl,
-          gap: spacing.md,
-        }}
-      >
-        <Txt variant="heading">Filters</Txt>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)" }} onPress={onClose} />
+        <View
+          style={{
+            backgroundColor: colors.card,
+            borderTopLeftRadius: radius.lg,
+            borderTopRightRadius: radius.lg,
+            maxHeight: "85%",
+          }}
+        >
+          <ScrollView
+            contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Txt variant="heading">{t.filters.title}</Txt>
 
-        <Txt variant="muted">Date range (YYYY-MM-DD)</Txt>
-        <View style={{ flexDirection: "row", gap: spacing.md }}>
-          <TextInput
-            style={[field, { flex: 1 }]}
-            placeholder="From"
-            placeholderTextColor={colors.subtext}
-            value={from}
-            onChangeText={setFrom}
-            autoCapitalize="none"
-          />
-          <TextInput
-            style={[field, { flex: 1 }]}
-            placeholder="To"
-            placeholderTextColor={colors.subtext}
-            value={to}
-            onChangeText={setTo}
-            autoCapitalize="none"
-          />
-        </View>
+            <Txt variant="muted">{t.filters.dateRange}</Txt>
+            <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "flex-start" }}>
+              <DateField label={t.filters.from} value={from} onChange={setFrom} placeholder={t.filters.anyDate} />
+              <DateField label={t.filters.to} value={to} onChange={setTo} placeholder={t.filters.anyDate} />
+            </View>
 
-        <Txt variant="muted">Item price range</Txt>
-        <View style={{ flexDirection: "row", gap: spacing.md }}>
-          <TextInput
-            style={[field, { flex: 1 }]}
-            placeholder="Min"
-            placeholderTextColor={colors.subtext}
-            value={min}
-            onChangeText={setMin}
-            keyboardType="numeric"
-          />
-          <TextInput
-            style={[field, { flex: 1 }]}
-            placeholder="Max"
-            placeholderTextColor={colors.subtext}
-            value={max}
-            onChangeText={setMax}
-            keyboardType="numeric"
-          />
-        </View>
+            <Txt variant="muted">{t.filters.itemPrice}</Txt>
+            <View style={{ flexDirection: "row", gap: spacing.md }}>
+              <TextInput
+                style={field}
+                placeholder={t.filters.min}
+                placeholderTextColor={colors.subtext}
+                value={min}
+                onChangeText={setMin}
+                keyboardType="decimal-pad"
+              />
+              <TextInput
+                style={field}
+                placeholder={t.filters.max}
+                placeholderTextColor={colors.subtext}
+                value={max}
+                onChangeText={setMax}
+                keyboardType="decimal-pad"
+              />
+            </View>
 
-        <View style={{ flexDirection: "row", gap: spacing.md, marginTop: spacing.sm }}>
-          <View style={{ flex: 1 }}>
-            <Button title="Clear" variant="outline" onPress={clear} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button title="Apply" onPress={apply} />
-          </View>
+            <View style={{ flexDirection: "row", gap: spacing.md, marginTop: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <Button title={t.filters.clearAll} variant="outline" onPress={clear} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button title={t.filters.apply} onPress={apply} />
+              </View>
+            </View>
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

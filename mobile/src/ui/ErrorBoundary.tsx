@@ -7,22 +7,22 @@ import { Txt } from "./Text";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { spacing, useTheme } from "./theme";
+import { useI18n } from "../i18n/I18nContext";
 
 function Fallback({ error, onRetry }: { error: Error; onRetry: () => void }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: spacing.xl, gap: spacing.lg }}
     >
-      <Txt variant="title">Something broke</Txt>
-      <Txt variant="muted">
-        The app hit an unexpected error. Your downloaded receipts are safe on this device.
-      </Txt>
+      <Txt variant="title">{t.errors.title}</Txt>
+      <Txt variant="muted">{t.errors.subtitle}</Txt>
       <Card>
         <Txt variant="caption">{error.message}</Txt>
       </Card>
-      <Button title="Try again" icon="refresh" onPress={onRetry} />
+      <Button title={t.errors.tryAgain} icon="refresh" onPress={onRetry} />
     </ScrollView>
   );
 }
