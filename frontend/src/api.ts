@@ -3,6 +3,7 @@
 export interface Item {
   receiptId: string;
   date: string;
+  store: string;
   name: string;
   quantity: number;
   unitPrice: number;
@@ -10,27 +11,60 @@ export interface Item {
   currency: string;
 }
 
-export interface SearchResponse {
-  results: Item[];
-  count: number;
+/** Aggregates over every match of a search, regardless of the row limit. */
+export interface SearchSummary {
+  purchases: number;
+  products: number;
   total: number;
   currency: string;
+}
+
+export interface SearchResponse {
+  results: Item[];
+  summary: SearchSummary;
+  /** Spend per month over every match. */
+  months: MonthTotal[];
+  truncated: boolean;
+}
+
+export interface Product {
+  name: string;
+  purchases: number;
+  spent: number;
+  lastPrice: number;
+  firstPrice: number;
+  minPrice: number;
+  maxPrice: number;
+  lastDate: string;
+  currency: string;
+}
+
+export interface ProductsResponse {
+  products: Product[];
+  summary: SearchSummary;
+  /** Spend per month over every match. */
+  months: MonthTotal[];
+  truncated: boolean;
 }
 
 export interface ReceiptRow {
   id: string;
   date: string;
+  store: string;
   totalAmount: number;
   currency: string;
   itemCount: number;
 }
 
+/** One receipt. `total` is what was paid, below the item sum after discounts. */
 export interface ReceiptDetail {
   id: string;
   date: string;
+  store: string;
   currency: string;
   items: Item[];
   total: number;
+  printedText: string;
 }
 
 export interface Stats {
@@ -42,6 +76,11 @@ export interface MonthTotal {
   month: string; // "YYYY-MM"
   total: number;
   count: number;
+}
+
+export interface Spend {
+  total: number;
+  receipts: number;
 }
 
 export interface SearchParams {
@@ -72,8 +111,19 @@ export function fetchStats(signal?: AbortSignal) {
   return getJSON<Stats>("/api/stats", signal);
 }
 
-export function fetchReceipts(limit = 50, signal?: AbortSignal) {
-  return getJSON<{ receipts: ReceiptRow[] }>(`/api/receipts?limit=${limit}`, signal);
+/** Receipts, newest first; `limit` 0 means all of them. */
+export function fetchReceipts(opts: { limit: number; month?: string }, signal?: AbortSignal) {
+  const q = new URLSearchParams({ limit: String(opts.limit) });
+  if (opts.month) q.set("month", opts.month);
+  return getJSON<{ receipts: ReceiptRow[] }>(`/api/receipts?${q}`, signal);
+}
+
+export function fetchSpend(from: string, to: string, signal?: AbortSignal) {
+  return getJSON<Spend>(`/api/spend?${new URLSearchParams({ from, to })}`, signal);
+}
+
+export function fetchProductHistory(name: string, signal?: AbortSignal) {
+  return getJSON<{ purchases: Item[] }>(`/api/product?${new URLSearchParams({ name })}`, signal);
 }
 
 export function fetchReceipt(id: string, signal?: AbortSignal) {
@@ -117,7 +167,7 @@ export async function streamSync(
   if (tail) onEvent(JSON.parse(tail) as SyncEvent);
 }
 
-export function search(p: SearchParams, signal?: AbortSignal) {
+function searchQuery(p: SearchParams): string {
   const q = new URLSearchParams();
   if (p.q) q.set("q", p.q);
   if (p.from) q.set("from", p.from);
@@ -125,5 +175,13 @@ export function search(p: SearchParams, signal?: AbortSignal) {
   if (p.min) q.set("min", String(p.min));
   if (p.max) q.set("max", String(p.max));
   if (p.limit) q.set("limit", String(p.limit));
-  return getJSON<SearchResponse>(`/api/search?${q.toString()}`, signal);
+  return q.toString();
+}
+
+export function search(p: SearchParams, signal?: AbortSignal) {
+  return getJSON<SearchResponse>(`/api/search?${searchQuery(p)}`, signal);
+}
+
+export function searchProducts(p: SearchParams, signal?: AbortSignal) {
+  return getJSON<ProductsResponse>(`/api/products?${searchQuery(p)}`, signal);
 }

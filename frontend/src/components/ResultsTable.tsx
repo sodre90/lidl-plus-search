@@ -1,29 +1,28 @@
 import type { Item } from "../api";
-import { highlightParts, money, num, shortDate } from "../utils";
+import { useI18n } from "../i18n";
+import { formatDate, money, num } from "../utils";
+import { Highlighted } from "./ProductsTable";
 
 interface Props {
   items: Item[];
   query: string;
-  loading: boolean;
   onOpen: (id: string) => void;
 }
 
-export function ResultsTable({ items, query, loading, onOpen }: Props) {
-  if (items.length === 0) {
-    return <div className="empty">{loading ? "Searching…" : "No matching items."}</div>;
-  }
-
+/** Individual purchases (one row per line item); a click opens its receipt. */
+export function ResultsTable({ items, query, onOpen }: Props) {
+  const { t, lang } = useI18n();
   return (
     <div className="result-area">
       <table>
         <thead>
           <tr>
-            <th>Date</th>
-            <th>Item</th>
-            <th className="num">Qty</th>
-            <th className="num">Unit</th>
-            <th className="num">Total</th>
-            <th>Receipt</th>
+            <th>{t.columns.date}</th>
+            <th>{t.columns.item}</th>
+            <th>{t.columns.store}</th>
+            <th className="num">{t.columns.qty}</th>
+            <th className="num">{t.columns.unit}</th>
+            <th className="num">{t.columns.total}</th>
           </tr>
         </thead>
         <tbody>
@@ -32,20 +31,17 @@ export function ResultsTable({ items, query, loading, onOpen }: Props) {
               key={`${it.receiptId}-${i}`}
               className="clickable"
               onClick={() => onOpen(it.receiptId)}
-              title="Show this receipt"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === "Enter" && onOpen(it.receiptId)}
             >
-              <td className="muted">{shortDate(it.date)}</td>
+              <td className="muted nowrap">{formatDate(it.date, lang)}</td>
               <td className="item-name">
-                {highlightParts(it.name, query).map((p, j) =>
-                  p.match ? <mark key={j}>{p.text}</mark> : <span key={j}>{p.text}</span>,
-                )}
+                <Highlighted text={it.name} query={query} />
               </td>
+              <td className="muted">{it.store}</td>
               <td className="num">{num(it.quantity)}</td>
-              <td className="num">{money(it.unitPrice, it.currency)}</td>
-              <td className="num">{money(it.totalPrice, it.currency)}</td>
-              <td>
-                <span className="chip">{it.receiptId.slice(0, 8)}</span>
-              </td>
+              <td className="num">{money(it.unitPrice, it.currency, lang)}</td>
+              <td className="num">{money(it.totalPrice, it.currency, lang)}</td>
             </tr>
           ))}
         </tbody>

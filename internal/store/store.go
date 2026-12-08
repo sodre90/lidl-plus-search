@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -61,8 +62,72 @@ func Open(path string) (*DB, error) {
 		sqlDB.Close()
 		return nil, fmt.Errorf("failed to create schema: %w", err)
 	}
+	if _, err := sqlDB.Exec(backfillStoreNames); err != nil {
+		sqlDB.Close()
+		return nil, fmt.Errorf("failed to backfill store names: %w", err)
+	}
+	if err := backfillCurrencies(sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, fmt.Errorf("failed to backfill currencies: %w", err)
+	}
 	return &DB{sql: sqlDB}, nil
 }
+
+// backfillCurrencies fills the currency of receipts parsed before every
+// receipt layout's currency was recognised, from their stored printed HTML.
+func backfillCurrencies(db *sql.DB) error {
+	found, err := currenciesToBackfill(db)
+	if err != nil || len(found) == 0 {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for id, currency := range found {
+		if _, err := tx.Exec("UPDATE receipts SET currency = ? WHERE id = ?", currency, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE items SET currency = ? WHERE receipt_id = ? AND COALESCE(currency, '') = ''",
+			currency, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func currenciesToBackfill(db *sql.DB) (map[string]string, error) {
+	rows, err := db.Query(`
+        SELECT id, json_extract(raw, '$.htmlPrintedReceipt') FROM receipts
+        WHERE COALESCE(currency, '') = '' AND json_valid(raw)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	found := map[string]string{}
+	for rows.Next() {
+		var (
+			id  string
+			doc sql.NullString
+		)
+		if err := rows.Scan(&id, &doc); err != nil {
+			return nil, err
+		}
+		if currency := receiptCurrency(doc.String); currency != "" {
+			found[id] = currency
+		}
+	}
+	return found, rows.Err()
+}
+
+// backfillStoreNames fills the store column of receipts synced before it was
+// extracted, from the raw JSON that was stored with them.
+const backfillStoreNames = `
+UPDATE receipts SET store = json_extract(raw, '$.store.name')
+WHERE COALESCE(store, '') = '' AND json_valid(raw)
+  AND COALESCE(json_extract(raw, '$.store.name'), '') <> ''`
 
 // Close closes the database.
 func (db *DB) Close() error { return db.sql.Close() }
@@ -87,6 +152,9 @@ type ticketDetail struct {
 	Date        string  `json:"date"`
 	TotalAmount float64 `json:"totalAmount"`
 	HTMLReceipt string  `json:"htmlPrintedReceipt"`
+	Store       struct {
+		Name string `json:"name"`
+	} `json:"store"`
 }
 
 // ParsedReceipt reports extracted info; ItemCount is the number of line items.
@@ -123,7 +191,7 @@ func (db *DB) UpsertReceipt(ctx context.Context, id string, raw json.RawMessage)
             date=excluded.date, store=excluded.store, total_amount=excluded.total_amount,
             currency=excluded.currency, item_count=excluded.item_count, raw=excluded.raw,
             synced_at=excluded.synced_at`,
-		d.ID, d.Date, "", d.TotalAmount, currency, len(items),
+		d.ID, d.Date, d.Store.Name, d.TotalAmount, currency, len(items),
 		string(raw), time.Now().UTC().Format(time.RFC3339))
 	if err != nil {
 		return ParsedReceipt{}, err
@@ -143,6 +211,43 @@ func (db *DB) UpsertReceipt(ctx context.Context, id string, raw json.RawMessage)
 		return ParsedReceipt{}, err
 	}
 	return ParsedReceipt{ID: d.ID, ItemCount: len(items)}, nil
+}
+
+// ErrNotFound is returned when a requested receipt does not exist.
+var ErrNotFound = errors.New("not found")
+
+// ReceiptInfo is a receipt's header plus its printed text, as Lidl printed it.
+type ReceiptInfo struct {
+	ID          string
+	Date        string
+	Store       string
+	TotalAmount float64
+	Currency    string
+	PrintedText string
+}
+
+// Receipt returns one receipt's header and printed text. TotalAmount is what
+// was paid; it differs from the sum of the line items when discounts applied.
+func (db *DB) Receipt(id string) (ReceiptInfo, error) {
+	var (
+		info ReceiptInfo
+		raw  string
+	)
+	err := db.sql.QueryRow(`
+        SELECT id, date, COALESCE(store, ''), total_amount, COALESCE(currency, ''), raw
+        FROM receipts WHERE id = ?`, id).
+		Scan(&info.ID, &info.Date, &info.Store, &info.TotalAmount, &info.Currency, &raw)
+	if err == sql.ErrNoRows {
+		return ReceiptInfo{}, fmt.Errorf("receipt %s: %w", id, ErrNotFound)
+	}
+	if err != nil {
+		return ReceiptInfo{}, err
+	}
+	var d ticketDetail
+	if err := json.Unmarshal([]byte(raw), &d); err == nil {
+		info.PrintedText = PrintedText(d.HTMLReceipt)
+	}
+	return info, nil
 }
 
 // RawReceipt returns a receipt's raw JSON (for debugging).

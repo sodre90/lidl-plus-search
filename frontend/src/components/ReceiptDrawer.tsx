@@ -1,78 +1,102 @@
-import { useEffect, useState } from "react";
-import { fetchReceipt, type ReceiptDetail } from "../api";
-import { money, num, shortDate } from "../utils";
+import { useState } from "react";
+import { fetchReceipt } from "../api";
+import { useFetch } from "../hooks";
+import { useI18n } from "../i18n";
+import { formatDayTime, money, num } from "../utils";
+import { Drawer } from "./Drawer";
 
+type Tab = "items" | "original";
+
+/** One receipt: store, time, what was paid, and its items or the receipt as
+ * Lidl printed it, ready to print / save as PDF or copy (e.g. for warranty). */
 export function ReceiptDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const [data, setData] = useState<ReceiptDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { t, lang } = useI18n();
+  const [tab, setTab] = useState<Tab>("items");
+  const [copied, setCopied] = useState(false);
+  const { data, error } = useFetch((signal) => fetchReceipt(id, signal), [id]);
 
-  useEffect(() => {
-    const ctrl = new AbortController();
-    setData(null);
-    setError(null);
-    fetchReceipt(id, ctrl.signal)
-      .then(setData)
-      .catch((e) => {
-        if (e.name !== "AbortError") setError(String(e.message ?? e));
-      });
-    return () => ctrl.abort();
-  }, [id]);
+  const itemSum = data ? data.items.reduce((s, it) => s + it.totalPrice, 0) : 0;
+  const discount = data ? itemSum - data.total : 0;
 
-  // Close on Escape.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const copy = async () => {
+    if (!data?.printedText) return;
+    await navigator.clipboard.writeText(data.printedText);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  const print = () => {
+    setTab("original");
+    window.setTimeout(() => window.print(), 0);
+  };
+
+  const actions = data?.printedText ? (
+    <>
+      <button className="ghost-btn small" onClick={copy}>
+        {copied ? `✓ ${t.receipt.copied}` : t.receipt.copy}
+      </button>
+      <button className="ghost-btn small" onClick={print}>
+        {t.receipt.print}
+      </button>
+    </>
+  ) : null;
 
   return (
-    <>
-      <div className="overlay" onClick={onClose} />
-      <aside className="drawer" aria-label="Receipt detail">
-        <header className="drawer-head">
-          <div>
-            <h2>Receipt</h2>
-            <p className="drawer-sub">
-              {data ? shortDate(data.date) : ""} · <span className="chip">{id.slice(0, 12)}</span>
-            </p>
+    <Drawer
+      className="receipt-drawer"
+      label={t.receipt.title}
+      title={data?.store || t.receipt.title}
+      subtitle={data ? formatDayTime(data.date, lang) : ""}
+      actions={actions}
+      onClose={onClose}
+    >
+      {error && <div className="error">⚠ {error}</div>}
+      {!data && !error && <div className="empty">{t.loading}</div>}
+      {data && (
+        <>
+          <div className="paid">
+            <span className="muted">{t.receipt.paid}</span>
+            <span className="paid-total">{money(data.total, data.currency, lang)}</span>
+            {discount >= 1 && <span className="discount">{t.receipt.discounts(money(-discount, data.currency, lang))}</span>}
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </header>
-        <div className="drawer-body">
-          {error && <div className="error">⚠ {error}</div>}
-          {!data && !error && <div className="empty">Loading…</div>}
-          {data && (
-            <>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Item</th>
-                    <th className="num">Qty</th>
-                    <th className="num">Unit</th>
-                    <th className="num">Total</th>
+
+          <div className="segmented" role="tablist">
+            <button role="tab" aria-selected={tab === "items"} className={tab === "items" ? "selected" : ""} onClick={() => setTab("items")}>
+              {t.receipt.itemsTab} ({data.items.length})
+            </button>
+            <button role="tab" aria-selected={tab === "original"} className={tab === "original" ? "selected" : ""} onClick={() => setTab("original")}>
+              {t.receipt.originalTab}
+            </button>
+          </div>
+
+          {tab === "items" ? (
+            <table>
+              <thead>
+                <tr>
+                  <th>{t.columns.item}</th>
+                  <th className="num">{t.columns.qty}</th>
+                  <th className="num">{t.columns.unit}</th>
+                  <th className="num">{t.columns.total}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((it, i) => (
+                  <tr key={i}>
+                    <td className="item-name">{it.name}</td>
+                    <td className="num">{num(it.quantity)}</td>
+                    <td className="num">{money(it.unitPrice, it.currency, lang)}</td>
+                    <td className="num">{money(it.totalPrice, it.currency, lang)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((it, i) => (
-                    <tr key={i}>
-                      <td className="item-name">{it.name}</td>
-                      <td className="num">{num(it.quantity)}</td>
-                      <td className="num">{money(it.unitPrice, it.currency)}</td>
-                      <td className="num">{money(it.totalPrice, it.currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="drawer-total">
-                <span>Total</span>
-                <span>{money(data.total, data.currency)}</span>
-              </div>
-            </>
+                ))}
+              </tbody>
+            </table>
+          ) : data.printedText ? (
+            <pre className="printed-receipt">{data.printedText}</pre>
+          ) : (
+            <div className="empty">{t.receipt.noOriginal}</div>
           )}
-        </div>
-      </aside>
-    </>
+        </>
+      )}
+    </Drawer>
   );
 }

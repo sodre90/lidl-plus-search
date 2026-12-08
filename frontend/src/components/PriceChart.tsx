@@ -1,9 +1,10 @@
 import { useId, useMemo, useState } from "react";
 import type { Item } from "../api";
-import { money } from "../utils";
+import { useI18n } from "../i18n";
+import { formatDate, money } from "../utils";
 
-const W = 720;
-const H = 240;
+const W = 480;
+const H = 160;
 const PAD = { top: 20, right: 20, bottom: 30, left: 62 };
 
 interface Point {
@@ -16,6 +17,7 @@ interface Point {
 /** Average unit price per day, drawn as a gradient area + line with an
  * interactive hover tooltip and crosshair. Hand-rolled SVG, no chart library. */
 export function PriceChart({ items }: { items: Item[] }) {
+  const { t, lang } = useI18n();
   const gradId = useId();
   const [hover, setHover] = useState<number | null>(null);
 
@@ -86,7 +88,7 @@ export function PriceChart({ items }: { items: Item[] }) {
       onTouchStart={(e) => pick(e.touches[0].clientX, e.currentTarget)}
       onTouchMove={(e) => pick(e.touches[0].clientX, e.currentTarget)}
     >
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Unit price over time">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t.search.unitPriceOverTime}>
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" className="grad-top" />
@@ -95,21 +97,21 @@ export function PriceChart({ items }: { items: Item[] }) {
         </defs>
 
         {/* gridlines + y labels */}
-        {ticks.map((t, i) => (
+        {ticks.map((tick, i) => (
           <g key={i}>
-            <line className="chart-grid" x1={PAD.left} y1={t.y} x2={W - PAD.right} y2={t.y} />
-            <text className="chart-label" x={PAD.left - 8} y={t.y + 3} textAnchor="end">
-              {money(Math.round(t.v), currency)}
+            <line className="chart-grid" x1={PAD.left} y1={tick.y} x2={W - PAD.right} y2={tick.y} />
+            <text className="chart-label" x={PAD.left - 8} y={tick.y + 3} textAnchor="end">
+              {money(Math.round(tick.v), currency, lang)}
             </text>
           </g>
         ))}
 
         {/* x range labels */}
         <text className="chart-label" x={PAD.left} y={H - 9} textAnchor="start">
-          {points[0].day}
+          {formatDate(points[0].day, lang)}
         </text>
         <text className="chart-label" x={W - PAD.right} y={H - 9} textAnchor="end">
-          {points[points.length - 1].day}
+          {formatDate(points[points.length - 1].day, lang)}
         </text>
 
         <path className="chart-area" d={area} fill={`url(#${gradId})`} />
@@ -130,8 +132,8 @@ export function PriceChart({ items }: { items: Item[] }) {
           className="chart-tip"
           style={{ left: `${(active.cx / W) * 100}%`, top: `${(active.cy / H) * 100}%` }}
         >
-          <span className="chart-tip-val">{money(active.price, currency)}</span>
-          <span className="chart-tip-day">{active.day}</span>
+          <span className="chart-tip-val">{money(active.price, currency, lang)}</span>
+          <span className="chart-tip-day">{formatDate(active.day, lang)}</span>
         </div>
       )}
     </div>

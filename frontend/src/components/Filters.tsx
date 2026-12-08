@@ -1,22 +1,16 @@
+import { useI18n } from "../i18n";
+
 export interface FilterState {
   from: string;
   to: string;
   min: string;
   max: string;
-  limit: string;
 }
 
-export const emptyFilters: FilterState = {
-  from: "",
-  to: "",
-  min: "",
-  max: "",
-  limit: "500",
-};
+export const emptyFilters: FilterState = { from: "", to: "", min: "", max: "" };
 
-/** True when any value-narrowing filter (not the result limit) is set. */
-export function hasActiveFilters(f: FilterState): boolean {
-  return !!(f.from || f.to || f.min || f.max);
+export function activeFilterCount(f: FilterState): number {
+  return [f.from, f.to, f.min, f.max].filter(Boolean).length;
 }
 
 interface Props {
@@ -26,33 +20,30 @@ interface Props {
 }
 
 export function Filters({ value, onChange, onReset }: Props) {
+  const { t } = useI18n();
   const set = (k: keyof FilterState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     onChange({ ...value, [k]: e.target.value });
 
   return (
     <div className="filters">
       <label>
-        From
-        <input type="date" value={value.from} onChange={set("from")} />
+        {t.filters.from}
+        <input type="date" value={value.from} max={value.to || undefined} onChange={set("from")} />
       </label>
       <label>
-        To
-        <input type="date" value={value.to} onChange={set("to")} />
+        {t.filters.to}
+        <input type="date" value={value.to} min={value.from || undefined} onChange={set("to")} />
       </label>
       <label>
-        Min
+        {t.filters.min}
         <input type="number" min="0" step="any" placeholder="0" value={value.min} onChange={set("min")} />
       </label>
       <label>
-        Max
+        {t.filters.max}
         <input type="number" min="0" step="any" placeholder="∞" value={value.max} onChange={set("max")} />
       </label>
-      <label>
-        Limit
-        <input type="number" min="1" step="1" value={value.limit} onChange={set("limit")} />
-      </label>
       <button className="ghost-btn" onClick={onReset}>
-        Reset
+        {t.filters.reset}
       </button>
     </div>
   );

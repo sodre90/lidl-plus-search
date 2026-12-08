@@ -33,17 +33,50 @@ var (
 	// but regular spaces only pad the name from the amount — so they must NOT be
 	// part of the number, otherwise digits in the name get merged in.
 	trailingNumRe = regexp.MustCompile(`([0-9][0-9.,\x{00a0}]*)$`)
-	// Captures the currency token from a "... * 445,00 Ft /db" breakdown line.
-	currencyRe = regexp.MustCompile(`\*\s+[0-9][0-9.,\x{00a0}]*\s+(\S+)\s*/`)
+	// Receipt layouts print the currency in different places; these are tried
+	// in order (see receiptCurrency). Amounts in the raw HTML may spell the
+	// thousands separator as "&nbsp;".
+	currencyRes = []*regexp.Regexp{
+		// <span class="currency" data-currency="Ft">
+		regexp.MustCompile(`data-currency="([^"]+)"`),
+		// "3,000 db  *  3&nbsp;299,00 Ft /db"
+		regexp.MustCompile(`\*\s+[0-9](?:[0-9.,\x{00a0}]|&nbsp;)*\s+(\S+)\s*/`),
+		// <span id="purchase_summary_1">RÉSZÖSSZEG:  13&nbsp;989 Ft </span>
+		regexp.MustCompile(`purchase_summary_\d+"[^>]*>[^<]*?\d(?:[0-9.,\x{00a0}]|&nbsp;)*\s+([^\s\d<]+)\s*</span>`),
+	}
+	preBlockRe = regexp.MustCompile(`(?is)<pre[^>]*>(.*)</pre>`)
 )
+
+// PrintedText renders a printed receipt's HTML as the plain monospace text it
+// shows on paper, for display and sharing.
+func PrintedText(doc string) string {
+	if m := preBlockRe.FindStringSubmatch(doc); m != nil {
+		doc = m[1]
+	}
+	text := html.UnescapeString(tagStripRe.ReplaceAllString(doc, ""))
+	text = strings.ReplaceAll(text, "\u00a0", " ")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " \t")
+	}
+	return strings.Trim(strings.Join(lines, "\n"), "\n")
+}
+
+// receiptCurrency returns the currency token printed on a receipt, or "".
+func receiptCurrency(doc string) string {
+	for _, re := range currencyRes {
+		if m := re.FindStringSubmatch(doc); m != nil {
+			return strings.TrimSpace(html.UnescapeString(m[1]))
+		}
+	}
+	return ""
+}
 
 // parseHTMLReceipt extracts the article line items and the currency token from a
 // printed receipt's HTML.
 func parseHTMLReceipt(doc string) (items []htmlItem, currency string) {
-	if m := currencyRe.FindStringSubmatch(doc); m != nil {
-		currency = strings.TrimSpace(html.UnescapeString(m[1]))
-	}
-
+	currency = receiptCurrency(doc)
 	for _, sm := range articleSpanRe.FindAllStringSubmatch(doc, -1) {
 		attrsRaw, inner := sm[1], sm[2]
 		text := strings.TrimSpace(html.UnescapeString(tagStripRe.ReplaceAllString(inner, "")))

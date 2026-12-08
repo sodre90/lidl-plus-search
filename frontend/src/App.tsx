@@ -1,191 +1,149 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  fetchMonthly,
-  fetchReceipts,
-  fetchStats,
-  search,
-  type MonthTotal,
-  type ReceiptRow,
-  type SearchResponse,
-  type Stats,
-} from "./api";
-import { fillMonths } from "./utils";
-import { useDebounced } from "./hooks";
+import { useEffect, useState } from "react";
+import { fetchStats, search, searchProducts, type SearchParams } from "./api";
+import { useDebounced, useFetch } from "./hooks";
+import { useI18n } from "./i18n";
+import { readUrlState, writeUrlState, type SearchView } from "./urlState";
 import { Header } from "./components/Header";
 import { SearchBar } from "./components/SearchBar";
-import { Filters, type FilterState, emptyFilters, hasActiveFilters } from "./components/Filters";
-import { SummaryCards } from "./components/SummaryCards";
-import { PriceChart } from "./components/PriceChart";
+import { RangeChips } from "./components/RangeChips";
+import { Filters, activeFilterCount, emptyFilters, type FilterState } from "./components/Filters";
+import { SearchSummary } from "./components/SearchSummary";
+import { ViewToggle } from "./components/ViewToggle";
 import { MonthlySpendChart } from "./components/MonthlySpendChart";
-import { BarChart } from "./components/BarChart";
+import { ProductsTable } from "./components/ProductsTable";
 import { ResultsTable } from "./components/ResultsTable";
-import { ReceiptsTable } from "./components/ReceiptsTable";
+import { Overview } from "./components/Overview";
 import { ReceiptDrawer } from "./components/ReceiptDrawer";
+import { ProductDrawer } from "./components/ProductDrawer";
+
+const initial = readUrlState();
+
+function toParams(q: string, f: FilterState): SearchParams {
+  return {
+    q: q.trim(),
+    from: f.from || undefined,
+    to: f.to || undefined,
+    min: f.min ? Number(f.min) : undefined,
+    max: f.max ? Number(f.max) : undefined,
+  };
+}
 
 export function App() {
-  const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<FilterState>(emptyFilters);
-  const [showFilters, setShowFilters] = useState(false);
-
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [results, setResults] = useState<SearchResponse | null>(null);
-  const [receipts, setReceipts] = useState<ReceiptRow[] | null>(null);
-  const [monthly, setMonthly] = useState<{ months: MonthTotal[]; currency: string } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  // Bumped after a sync so the data-loading effects below re-run.
+  const { t } = useI18n();
+  const [query, setQuery] = useState(initial.q);
+  const [filters, setFilters] = useState<FilterState>({
+    from: initial.from,
+    to: initial.to,
+    min: initial.min,
+    max: initial.max,
+  });
+  const [view, setView] = useState<SearchView>(initial.view);
+  const [month, setMonth] = useState(initial.month);
+  const [showFilters, setShowFilters] = useState(activeFilterCount(filters) > 0);
+  const [openReceipt, setOpenReceipt] = useState<string | null>(null);
+  const [openProduct, setOpenProduct] = useState<string | null>(null);
+  // Bumped after a sync so every data-loading effect re-runs.
   const [reloadKey, setReloadKey] = useState(0);
 
   const debouncedQuery = useDebounced(query, 250);
   const debouncedFilters = useDebounced(filters, 350);
+  const params = toParams(debouncedQuery, debouncedFilters);
+  const isSearching = params.q !== "" || activeFilterCount(debouncedFilters) > 0;
 
-  const isSearching = debouncedQuery.trim() !== "" || hasActiveFilters(debouncedFilters);
-
-  // Load DB stats (and reload after each sync).
   useEffect(() => {
-    const ctrl = new AbortController();
-    fetchStats(ctrl.signal)
-      .then(setStats)
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [reloadKey]);
+    writeUrlState({ q: debouncedQuery.trim(), view, month, ...debouncedFilters });
+  }, [debouncedQuery, view, month, debouncedFilters]);
 
-  // Load recent receipts, the landing view (and reload after each sync).
+  // Escape closes the top-most drawer only.
   useEffect(() => {
-    const ctrl = new AbortController();
-    fetchReceipts(50, ctrl.signal)
-      .then((r) => setReceipts(r.receipts))
-      .catch((e) => setError(String(e.message ?? e)));
-    return () => ctrl.abort();
-  }, [reloadKey]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (openReceipt) setOpenReceipt(null);
+      else if (openProduct) setOpenProduct(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openReceipt, openProduct]);
 
-  // Load monthly spending totals for the landing-page chart.
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetchMonthly(ctrl.signal)
-      .then(setMonthly)
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [reloadKey]);
+  const stats = useFetch((s) => fetchStats(s), [reloadKey]);
+  const key = JSON.stringify(params);
+  const products = useFetch((s) => (isSearching && view === "products" ? searchProducts(params, s) : null), [key, view, reloadKey]);
+  const purchases = useFetch((s) => (isSearching && view === "purchases" ? search(params, s) : null), [key, view, reloadKey]);
+  const result = view === "products" ? products : purchases;
+  const summary = result.data?.summary;
+  const months = result.data?.months ?? [];
 
-  // Run search whenever the debounced query/filters change.
-  useEffect(() => {
-    if (!isSearching) {
-      setResults(null);
-      setError(null);
-      return;
-    }
-    const ctrl = new AbortController();
-    setLoading(true);
-    search(
-      {
-        q: debouncedQuery.trim(),
-        from: debouncedFilters.from || undefined,
-        to: debouncedFilters.to || undefined,
-        min: debouncedFilters.min ? Number(debouncedFilters.min) : undefined,
-        max: debouncedFilters.max ? Number(debouncedFilters.max) : undefined,
-        limit: debouncedFilters.limit ? Number(debouncedFilters.limit) : undefined,
-      },
-      ctrl.signal,
-    )
-      .then((r) => {
-        setResults(r);
-        setError(null);
-      })
-      .catch((e) => {
-        if (e.name !== "AbortError") setError(String(e.message ?? e));
-      })
-      .finally(() => setLoading(false));
-    return () => ctrl.abort();
-  }, [isSearching, debouncedQuery, debouncedFilters, reloadKey]);
-
-  const items = results?.results ?? [];
-  const { showPrice, showMonthly } = useMemo(() => {
-    const searching = isSearching && debouncedQuery.trim() !== "";
-    const days = new Set(items.map((i) => i.date.slice(0, 10)));
-    const months = new Set(items.map((i) => i.date.slice(0, 7)));
-    return { showPrice: searching && days.size >= 2, showMonthly: searching && months.size >= 2 };
-  }, [items, isSearching, debouncedQuery]);
-
-  const monthlyBars = useMemo(() => (monthly ? fillMonths(monthly.months) : []), [monthly]);
+  const pickMonth = (m: string) => setMonth((current) => (current === m ? "" : m));
 
   return (
     <>
-      <Header stats={stats} onSynced={() => setReloadKey((k) => k + 1)} />
+      <Header stats={stats.data} onSynced={() => setReloadKey((k) => k + 1)} />
 
       <main className="container">
         <SearchBar
           value={query}
           onChange={setQuery}
           filtersOpen={showFilters}
+          activeFilters={activeFilterCount(filters)}
           onToggleFilters={() => setShowFilters((v) => !v)}
         />
-        {showFilters && (
-          <Filters
-            value={filters}
-            onChange={setFilters}
-            onReset={() => setFilters(emptyFilters)}
+        <RangeChips
+          range={{ from: filters.from || undefined, to: filters.to || undefined }}
+          onChange={(r) => setFilters({ ...filters, from: r.from ?? "", to: r.to ?? "" })}
+          onCustom={() => setShowFilters(true)}
+        />
+        {showFilters && <Filters value={filters} onChange={setFilters} onReset={() => setFilters(emptyFilters)} />}
+
+        {result.error && <div className="card error">⚠ {result.error}</div>}
+
+        {isSearching ? (
+          <>
+            {summary && <SearchSummary summary={summary} loading={result.loading} />}
+
+            {months.length >= 2 && summary && (
+              <section className="card chart-card">
+                <h2 className="card-title">{t.search.spendPerMonth}</h2>
+                <MonthlySpendChart months={months} currency={summary.currency} />
+              </section>
+            )}
+
+            <section className="card">
+              <div className="card-head">
+                <ViewToggle value={view} onChange={setView} />
+                {result.loading && <span className="muted">{t.search.searching}</span>}
+              </div>
+              {!result.data && result.loading && <div className="skeleton-rows" aria-hidden="true" />}
+              {result.data && summary?.purchases === 0 && <div className="empty">{t.search.noMatches}</div>}
+              {view === "products" && products.data && products.data.products.length > 0 && (
+                <ProductsTable products={products.data.products} query={debouncedQuery} onOpen={setOpenProduct} />
+              )}
+              {view === "purchases" && purchases.data && purchases.data.results.length > 0 && (
+                <ResultsTable items={purchases.data.results} query={debouncedQuery} onOpen={setOpenReceipt} />
+              )}
+              {result.data?.truncated && (
+                <p className="hint">
+                  {t.search.showingFirst(view === "products" ? products.data!.products.length : purchases.data!.results.length)}
+                </p>
+              )}
+            </section>
+          </>
+        ) : (
+          <Overview
+            reloadKey={reloadKey}
+            month={month}
+            onMonth={pickMonth}
+            onOpenReceipt={setOpenReceipt}
+            onOpenProduct={setOpenProduct}
           />
         )}
 
-        {error && <div className="card error">⚠ {error}</div>}
-
-        {isSearching && results && (
-          <SummaryCards response={results} loading={loading} />
-        )}
-
-        {(showPrice || showMonthly) && (
-          <section className="charts">
-            {showPrice && (
-              <div className="card chart-card">
-                <h2 className="card-title">Unit price over time</h2>
-                <PriceChart items={items} />
-              </div>
-            )}
-            {showMonthly && (
-              <div className="card chart-card">
-                <h2 className="card-title">Spend per month</h2>
-                <MonthlySpendChart items={items} />
-              </div>
-            )}
-          </section>
-        )}
-
-        {!isSearching && monthlyBars.length >= 2 && monthly && (
-          <section className="card chart-card">
-            <h2 className="card-title">Spending by month</h2>
-            <BarChart data={monthlyBars} currency={monthly.currency} />
-          </section>
-        )}
-
-        <section className="card">
-          <h2 className="card-title">
-            {isSearching
-              ? loading && !results
-                ? "Searching…"
-                : `Results${results ? ` (${results.count})` : ""}`
-              : "Recent receipts"}
-          </h2>
-          {isSearching ? (
-            <ResultsTable
-              items={items}
-              query={debouncedQuery}
-              loading={loading}
-              onOpen={setOpenId}
-            />
-          ) : (
-            <ReceiptsTable receipts={receipts} onOpen={setOpenId} />
-          )}
-        </section>
-
-        <p className="disclaimer">
-          Local &amp; offline — data comes only from your own <code>lidl.db</code>. Run{" "}
-          <code>lidlsearch sync</code> to refresh it.
-        </p>
+        <p className="disclaimer">{t.footer}</p>
       </main>
 
-      {openId && <ReceiptDrawer id={openId} onClose={() => setOpenId(null)} />}
+      {openProduct && (
+        <ProductDrawer name={openProduct} onClose={() => setOpenProduct(null)} onOpenReceipt={setOpenReceipt} />
+      )}
+      {openReceipt && <ReceiptDrawer id={openReceipt} onClose={() => setOpenReceipt(null)} />}
     </>
   );
 }

@@ -88,7 +88,7 @@ func cmdList(args []string) error {
 	}
 	defer db.Close()
 
-	rows, err := db.Receipts(*limit)
+	rows, err := db.Receipts(store.ReceiptOpts{Limit: *limit})
 	if err != nil {
 		return err
 	}

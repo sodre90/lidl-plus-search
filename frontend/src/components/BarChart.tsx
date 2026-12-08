@@ -1,13 +1,26 @@
 import { useId, useMemo, useState } from "react";
-import { money, type BarDatum } from "../utils";
+import { useI18n } from "../i18n";
+import { formatMonth, money, type BarDatum } from "../utils";
 
 const W = 720;
 const H = 240;
 const PAD = { top: 20, right: 16, bottom: 30, left: 62 };
 
-/** A presentational, interactive bar chart over a labelled series. Hover
- * snaps to the nearest bar (works even in the gaps between thin bars). */
-export function BarChart({ data, currency }: { data: BarDatum[]; currency: string }) {
+/** An interactive bar chart over a monthly series. Hover snaps to the nearest
+ * bar (works even in the gaps between thin bars); with `onSelect`, a click
+ * picks that month and `selected` stays highlighted. */
+export function BarChart({
+  data,
+  currency,
+  selected,
+  onSelect,
+}: {
+  data: BarDatum[];
+  currency: string;
+  selected?: string;
+  onSelect?: (month: string) => void;
+}) {
+  const { t, lang } = useI18n();
   const gradId = useId();
   const [hover, setHover] = useState<number | null>(null);
 
@@ -49,10 +62,12 @@ export function BarChart({ data, currency }: { data: BarDatum[]; currency: strin
       className="chart-wrap"
       onMouseMove={(e) => pick(e.clientX, e.currentTarget)}
       onMouseLeave={() => setHover(null)}
+      onClick={() => hover != null && onSelect?.(bars[hover].label)}
+      style={onSelect ? { cursor: "pointer" } : undefined}
       onTouchStart={(e) => pick(e.touches[0].clientX, e.currentTarget)}
       onTouchMove={(e) => pick(e.touches[0].clientX, e.currentTarget)}
     >
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Spend per month">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t.search.spendPerMonth}>
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" className="bar-grad-top" />
@@ -60,11 +75,11 @@ export function BarChart({ data, currency }: { data: BarDatum[]; currency: strin
           </linearGradient>
         </defs>
 
-        {ticks.map((t, i) => (
+        {ticks.map((tick, i) => (
           <g key={i}>
-            <line className="chart-grid" x1={PAD.left} y1={t.y} x2={W - PAD.right} y2={t.y} />
-            <text className="chart-label" x={PAD.left - 8} y={t.y + 3} textAnchor="end">
-              {money(Math.round(t.v), currency)}
+            <line className="chart-grid" x1={PAD.left} y1={tick.y} x2={W - PAD.right} y2={tick.y} />
+            <text className="chart-label" x={PAD.left - 8} y={tick.y + 3} textAnchor="end">
+              {money(Math.round(tick.v), currency, lang)}
             </text>
           </g>
         ))}
@@ -73,7 +88,7 @@ export function BarChart({ data, currency }: { data: BarDatum[]; currency: strin
         {bars.map((b, i) => (
           <rect
             key={b.label}
-            className={`chart-bar${hover === i ? " active" : ""}`}
+            className={`chart-bar${hover === i || b.label === selected ? " active" : ""}`}
             x={b.x}
             y={b.y}
             width={b.w}
@@ -93,10 +108,10 @@ export function BarChart({ data, currency }: { data: BarDatum[]; currency: strin
         ) : (
           <>
             <text className="chart-label" x={PAD.left} y={H - 9} textAnchor="start">
-              {data[0].label}
+              {formatMonth(data[0].label, lang, "short")}
             </text>
             <text className="chart-label" x={W - PAD.right} y={H - 9} textAnchor="end">
-              {data[data.length - 1].label}
+              {formatMonth(data[data.length - 1].label, lang, "short")}
             </text>
           </>
         )}
@@ -104,8 +119,8 @@ export function BarChart({ data, currency }: { data: BarDatum[]; currency: strin
 
       {active && active.value > 0 && (
         <div className="chart-tip" style={{ left: `${(active.cx / W) * 100}%`, top: `${(active.y / H) * 100}%` }}>
-          <span className="chart-tip-val">{money(active.value, currency)}</span>
-          <span className="chart-tip-day">{active.label}</span>
+          <span className="chart-tip-val">{money(active.value, currency, lang)}</span>
+          <span className="chart-tip-day">{formatMonth(active.label, lang)}</span>
         </div>
       )}
     </div>

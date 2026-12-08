@@ -92,6 +92,9 @@ func newRouter(db *store.DB) http.Handler {
 	mux.HandleFunc("GET /api/receipts", apiReceipts(db))
 	mux.HandleFunc("GET /api/monthly", apiMonthly(db))
 	mux.HandleFunc("GET /api/search", apiSearch(db))
+	mux.HandleFunc("GET /api/products", apiProducts(db))
+	mux.HandleFunc("GET /api/product", apiProduct(db))
+	mux.HandleFunc("GET /api/spend", apiSpend(db))
 	mux.HandleFunc("GET /api/receipt/{id}", apiReceipt(db))
 	mux.HandleFunc("POST /api/sync", apiSync(db))
 	return mux
@@ -181,6 +184,7 @@ func apiSync(db *store.DB) http.HandlerFunc {
 type item struct {
 	ReceiptID  string  `json:"receiptId"`
 	Date       string  `json:"date"`
+	Store      string  `json:"store"`
 	Name       string  `json:"name"`
 	Quantity   float64 `json:"quantity"`
 	UnitPrice  float64 `json:"unitPrice"`
@@ -192,6 +196,7 @@ func toItem(r store.SearchResult) item {
 	return item{
 		ReceiptID:  r.ReceiptID,
 		Date:       r.Date,
+		Store:      r.Store,
 		Name:       r.ItemName,
 		Quantity:   r.Quantity,
 		UnitPrice:  r.UnitPrice,
@@ -213,8 +218,10 @@ func apiStats(db *store.DB) http.HandlerFunc {
 
 func apiReceipts(db *store.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		limit := intParam(r, "limit", 50)
-		rows, err := db.Receipts(limit)
+		rows, err := db.Receipts(store.ReceiptOpts{
+			Month: r.URL.Query().Get("month"),
+			Limit: intParam(r, "limit", 50),
+		})
 		if err != nil {
 			writeErr(w, err)
 			return
@@ -222,13 +229,14 @@ func apiReceipts(db *store.DB) http.HandlerFunc {
 		type receipt struct {
 			ID          string  `json:"id"`
 			Date        string  `json:"date"`
+			Store       string  `json:"store"`
 			TotalAmount float64 `json:"totalAmount"`
 			Currency    string  `json:"currency"`
 			ItemCount   int     `json:"itemCount"`
 		}
 		out := make([]receipt, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, receipt{r.ID, r.Date, r.TotalAmount, r.Currency, r.ItemCount})
+			out = append(out, receipt{r.ID, r.Date, r.Store, r.TotalAmount, r.Currency, r.ItemCount})
 		}
 		writeJSON(w, map[string]any{"receipts": out})
 	}
@@ -241,77 +249,182 @@ func apiMonthly(db *store.DB) http.HandlerFunc {
 			writeErr(w, err)
 			return
 		}
-		type month struct {
-			Month string  `json:"month"`
-			Total float64 `json:"total"`
-			Count int     `json:"count"`
-		}
-		out := make([]month, 0, len(rows))
+		out := make([]monthTotal, 0, len(rows))
 		for _, m := range rows {
-			out = append(out, month{m.Month, m.Total, m.Count})
+			out = append(out, monthTotal{m.Month, m.Total, m.Count})
 		}
 		writeJSON(w, map[string]any{"months": out, "currency": currency})
 	}
 }
 
+// searchParams reads the query and filters shared by the search endpoints.
+func searchParams(r *http.Request, defaultLimit int) (string, store.SearchOpts) {
+	return strings.TrimSpace(r.URL.Query().Get("q")), store.SearchOpts{
+		From:    r.URL.Query().Get("from"),
+		To:      r.URL.Query().Get("to"),
+		MinPric: floatParam(r, "min"),
+		MaxPric: floatParam(r, "max"),
+		Limit:   intParam(r, "limit", defaultLimit),
+	}
+}
+
+type summary struct {
+	Purchases int     `json:"purchases"`
+	Products  int     `json:"products"`
+	Total     float64 `json:"total"`
+	Currency  string  `json:"currency"`
+}
+
+type monthTotal struct {
+	Month string  `json:"month"`
+	Total float64 `json:"total"`
+	Count int     `json:"count"`
+}
+
+// summarize aggregates every match of a search (ignoring its limit): totals
+// plus spend per month.
+func summarize(db *store.DB, q string, opts store.SearchOpts) (summary, []monthTotal, error) {
+	s, err := db.Summarize(q, opts)
+	if err != nil {
+		return summary{}, nil, err
+	}
+	rows, err := db.SearchMonthly(q, opts)
+	if err != nil {
+		return summary{}, nil, err
+	}
+	months := make([]monthTotal, 0, len(rows))
+	for _, m := range rows {
+		months = append(months, monthTotal{m.Month, m.Total, m.Count})
+	}
+	return summary{s.Purchases, s.Products, s.Total, s.Currency}, months, nil
+}
+
+func toItems(results []store.SearchResult) []item {
+	out := make([]item, 0, len(results))
+	for _, res := range results {
+		out = append(out, toItem(res))
+	}
+	return out
+}
+
+// apiSearch returns matching purchases (one row per line item), capped at
+// limit, plus a summary over every match.
 func apiSearch(db *store.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q := strings.TrimSpace(r.URL.Query().Get("q"))
-		opts := store.SearchOpts{
-			From:    r.URL.Query().Get("from"),
-			To:      r.URL.Query().Get("to"),
-			MinPric: floatParam(r, "min"),
-			MaxPric: floatParam(r, "max"),
-			Limit:   intParam(r, "limit", 500),
-		}
+		q, opts := searchParams(r, 500)
 		results, err := db.Search(q, opts)
 		if err != nil {
 			writeErr(w, err)
 			return
 		}
-		out := make([]item, 0, len(results))
-		var total float64
-		currency := ""
-		for _, res := range results {
-			out = append(out, toItem(res))
-			total += res.TotalPrice
-			if currency == "" {
-				currency = res.Currency
-			}
+		sum, months, err := summarize(db, q, opts)
+		if err != nil {
+			writeErr(w, err)
+			return
 		}
 		writeJSON(w, map[string]any{
-			"results":  out,
-			"count":    len(out),
-			"total":    total,
-			"currency": currency,
+			"results":   toItems(results),
+			"summary":   sum,
+			"months":    months,
+			"truncated": len(results) < sum.Purchases,
 		})
 	}
 }
 
+// apiProducts returns matching purchases grouped by product, most bought
+// first, plus a summary over every match.
+func apiProducts(db *store.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q, opts := searchParams(r, 200)
+		products, err := db.SearchProducts(q, opts)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		sum, months, err := summarize(db, q, opts)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		type product struct {
+			Name       string  `json:"name"`
+			Purchases  int     `json:"purchases"`
+			Spent      float64 `json:"spent"`
+			LastPrice  float64 `json:"lastPrice"`
+			FirstPrice float64 `json:"firstPrice"`
+			MinPrice   float64 `json:"minPrice"`
+			MaxPrice   float64 `json:"maxPrice"`
+			LastDate   string  `json:"lastDate"`
+			Currency   string  `json:"currency"`
+		}
+		out := make([]product, 0, len(products))
+		for _, p := range products {
+			out = append(out, product{p.Name, p.Purchases, p.Spent, p.LastPrice, p.FirstPrice,
+				p.MinPrice, p.MaxPrice, p.LastDate, p.Currency})
+		}
+		writeJSON(w, map[string]any{
+			"products":  out,
+			"summary":   sum,
+			"months":    months,
+			"truncated": len(out) < sum.Products,
+		})
+	}
+}
+
+// apiProduct returns every purchase of one product, oldest first.
+func apiProduct(db *store.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		history, err := db.PriceHistory(r.URL.Query().Get("name"))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"purchases": toItems(history)})
+	}
+}
+
+// apiSpend totals the receipts between two dates (inclusive). The browser
+// picks the dates, so "this month" follows the user's own calendar.
+func apiSpend(db *store.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		spend, err := db.SpendBetween(r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"total": spend.Total, "receipts": spend.Receipts})
+	}
+}
+
+// apiReceipt returns one receipt's header, line items and printed text. The
+// total is what was paid, which is lower than the item sum after discounts.
 func apiReceipt(db *store.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
+		info, err := db.Receipt(id)
+		if errors.Is(err, store.ErrNotFound) {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "no such receipt"})
+			return
+		}
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
 		items, err := db.ReceiptItems(id)
 		if err != nil {
 			writeErr(w, err)
 			return
 		}
-		if len(items) == 0 {
-			http.Error(w, `{"error":"no such receipt (or it has no items)"}`, http.StatusNotFound)
-			return
-		}
-		out := make([]item, 0, len(items))
-		var total float64
-		for _, it := range items {
-			out = append(out, toItem(it))
-			total += it.TotalPrice
-		}
 		writeJSON(w, map[string]any{
-			"id":       id,
-			"date":     items[0].Date,
-			"currency": items[0].Currency,
-			"items":    out,
-			"total":    total,
+			"id":          info.ID,
+			"date":        info.Date,
+			"store":       info.Store,
+			"currency":    info.Currency,
+			"total":       info.TotalAmount,
+			"items":       toItems(items),
+			"printedText": info.PrintedText,
 		})
 	}
 }

@@ -1,11 +1,13 @@
 import type { Stats } from "../api";
 import { useTheme } from "../hooks";
+import { useI18n, type LangPreference } from "../i18n";
 import { SyncButton } from "./SyncButton";
 
 const THEME_ICON = { auto: "◐", light: "☀", dark: "☾" } as const;
 
 export function Header({ stats, onSynced }: { stats: Stats | null; onSynced: () => void }) {
   const [theme, cycleTheme] = useTheme();
+  const { t, preference, setPreference } = useI18n();
   return (
     <header className="topbar">
       <div className="brand">
@@ -16,22 +18,28 @@ export function Header({ stats, onSynced }: { stats: Stats | null; onSynced: () 
         </span>
         <div className="brand-text">
           <h1>lidlsearch</h1>
-          <p className="tagline">Search your Lidl Plus receipts</p>
+          <p className="tagline">{t.tagline}</p>
         </div>
       </div>
       <div className="topbar-right">
         {stats && (
-          <span className="stats" title="What's in your local database">
-            {stats.receipts.toLocaleString()} receipts · {stats.items.toLocaleString()} items
+          <span className="stats" title={t.statsTitle}>
+            {t.stats(stats.receipts, stats.items)}
           </span>
         )}
         <SyncButton onSynced={onSynced} />
-        <button
-          className="icon-btn"
-          onClick={cycleTheme}
-          title={`Theme: ${theme} (click to change)`}
-          aria-label="Toggle theme"
+        <select
+          className="lang-select"
+          value={preference}
+          onChange={(e) => setPreference(e.target.value as LangPreference)}
+          aria-label={t.language}
+          title={t.language}
         >
+          <option value="auto">Auto</option>
+          <option value="hu">Magyar</option>
+          <option value="en">English</option>
+        </select>
+        <button className="icon-btn" onClick={cycleTheme} title={t.theme(theme)} aria-label={t.theme(theme)}>
           {THEME_ICON[theme]}
         </button>
       </div>

@@ -401,3 +401,158 @@ mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 3px; 
   .tagline { display: none; }
   .filters input[type="number"] { width: 70px; }
 }
+
+/* Language picker in the top bar */
+.lang-select {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.lang-select option { color: #15212e; }
+
+/* Search: "/" hint, filter count, quick ranges */
+.kbd-hint {
+  font: 600 0.78rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 7px;
+}
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.72rem;
+  line-height: 18px;
+  text-align: center;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; }
+.chip-btn {
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.chip-btn:hover { border-color: var(--accent); }
+.chip-btn.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Products | Purchases, Items | Original */
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.segmented {
+  display: inline-flex;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+.segmented button {
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 6px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.segmented button.selected { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+
+/* Tables */
+.sub { font-size: 0.78rem; margin-top: 2px; }
+.strong { font-weight: 700; }
+.nowrap { white-space: nowrap; }
+.trend-up { color: var(--red); font-weight: 700; font-size: 0.85rem; }
+.trend-down { color: #11884a; font-weight: 700; font-size: 0.85rem; }
+:root[data-theme="dark"] .trend-down { color: #4cc38a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .trend-down { color: #4cc38a; } }
+tbody tr.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+tbody tr.month-row td {
+  background: var(--surface-2);
+  font-weight: 700;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.month-count { font-weight: 400; color: var(--text-muted); font-size: 0.85rem; }
+.hint { font-size: 0.8rem; color: var(--text-muted); margin: 10px 0 0; }
+.load-more { margin-top: 12px; }
+
+/* Overview */
+.stat-card .value { display: flex; align-items: baseline; gap: 10px; }
+.delta { font-size: 0.85rem; }
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px 3px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+.filter-chip button {
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+}
+
+/* Loading placeholder */
+.skeleton-rows {
+  height: 180px;
+  border-radius: 10px;
+  background: repeating-linear-gradient(var(--surface-2) 0 44px, transparent 44px 52px);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: 0.5; } }
+
+/* Drawers: header actions, receipt total, printed receipt, product stats */
+.drawer-titles { min-width: 0; }
+.drawer-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.ghost-btn.small { padding: 5px 10px; font-size: 0.8rem; }
+.paid { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin: 10px 0 14px; }
+.paid-total { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.discount { color: #11884a; font-weight: 600; font-size: 0.85rem; }
+.drawer .segmented { margin-bottom: 12px; }
+.drawer .chart-label { font-size: 13px; }
+.printed-receipt {
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.drawer-chart { margin: 8px 0 4px; }
+.mini-stats { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0 14px; }
+.mini-stats div { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.9rem; }
+.mini-stats .muted { font-size: 0.75rem; }
+
+/* Printing a receipt prints just the receipt as Lidl printed it. */
+@media print {
+  html, body, .receipt-drawer { background: #fff !important; color: #000; }
+  body > #root > *:not(.receipt-drawer):not(aside) { display: none !important; }
+  .topbar, .container, .overlay, .drawer:not(.receipt-drawer), .drawer-head, .paid, .segmented { display: none !important; }
+  .receipt-drawer { position: static; width: auto; box-shadow: none; border: 0; animation: none; }
+  .drawer-body { overflow: visible; padding: 0; }
+  .printed-receipt { background: none; border: 0; color: #000; font-size: 11pt; }
+}

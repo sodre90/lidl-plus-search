@@ -1,46 +1,70 @@
+import { Fragment, useMemo } from "react";
 import type { ReceiptRow } from "../api";
-import { money, shortDate } from "../utils";
+import { useI18n } from "../i18n";
+import { formatDayTime, formatMonth, money } from "../utils";
 
-interface Props {
-  receipts: ReceiptRow[] | null;
-  onOpen: (id: string) => void;
+interface MonthGroup {
+  month: string;
+  total: number;
+  currency: string;
+  receipts: ReceiptRow[];
 }
 
-export function ReceiptsTable({ receipts, onOpen }: Props) {
-  if (receipts === null) return <div className="empty">Loading…</div>;
-  if (receipts.length === 0)
-    return (
-      <div className="empty">
-        No receipts yet. Run <code>lidlsearch sync</code> to download them.
-      </div>
-    );
+function byMonth(rows: ReceiptRow[]): MonthGroup[] {
+  const groups: MonthGroup[] = [];
+  for (const r of rows) {
+    const month = r.date.slice(0, 7);
+    const last = groups[groups.length - 1];
+    if (last?.month === month) {
+      last.receipts.push(r);
+      last.total += r.totalAmount;
+    } else {
+      groups.push({ month, total: r.totalAmount, currency: r.currency, receipts: [r] });
+    }
+  }
+  return groups;
+}
+
+/** Receipts under a header row per month with that month's total. */
+export function ReceiptsTable({ receipts, onOpen }: { receipts: ReceiptRow[]; onOpen: (id: string) => void }) {
+  const { t, lang } = useI18n();
+  const groups = useMemo(() => byMonth(receipts), [receipts]);
 
   return (
     <div className="result-area">
       <table>
         <thead>
           <tr>
-            <th>Date</th>
-            <th className="num">Total</th>
-            <th className="num">Items</th>
-            <th>Receipt</th>
+            <th>{t.columns.date}</th>
+            <th>{t.columns.store}</th>
+            <th className="num">{t.columns.items}</th>
+            <th className="num">{t.columns.total}</th>
           </tr>
         </thead>
         <tbody>
-          {receipts.map((r) => (
-            <tr
-              key={r.id}
-              className="clickable"
-              onClick={() => onOpen(r.id)}
-              title="Show this receipt"
-            >
-              <td className="muted">{shortDate(r.date)}</td>
-              <td className="num">{money(r.totalAmount, r.currency)}</td>
-              <td className="num">{r.itemCount}</td>
-              <td>
-                <span className="chip">{r.id.slice(0, 8)}</span>
-              </td>
-            </tr>
+          {groups.map((g) => (
+            <Fragment key={g.month}>
+              <tr className="month-row">
+                <td colSpan={3}>
+                  {formatMonth(g.month, lang)} <span className="month-count">· {t.overview.receiptCount(g.receipts.length)}</span>
+                </td>
+                <td className="num">{money(g.total, g.currency, lang)}</td>
+              </tr>
+              {g.receipts.map((r) => (
+                <tr
+                  key={r.id}
+                  className="clickable"
+                  onClick={() => onOpen(r.id)}
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === "Enter" && onOpen(r.id)}
+                >
+                  <td className="muted nowrap">{formatDayTime(r.date, lang)}</td>
+                  <td>{r.store}</td>
+                  <td className="num">{r.itemCount}</td>
+                  <td className="num">{money(r.totalAmount, r.currency, lang)}</td>
+                </tr>
+              ))}
+            </Fragment>
           ))}
         </tbody>
       </table>
